@@ -21,9 +21,15 @@ Always-on project rules shared by every agent working in this repository.
 ## Multi-Agent Workspace Ownership & Handoffs
 | Agent | Writes To | Does NOT Modify |
 | --- | --- | --- |
-| `product-manager` | `docs/product/**` | `docs/architecture/`, `docs/specs/`, app code |
-| `tech-lead` | `docs/architecture/**` (and high-level contract notes in `docs/specs/` if needed) | `docs/product/`, app code |
+| `product-manager` | `docs/product/**`, `docs/stakeholder-deck.html` | `docs/architecture/`, `docs/technical-deck.html`, `docs/specs/`, app code |
+| `tech-lead` | `docs/architecture/**`, `docs/technical-deck.html` (and high-level contract notes in `docs/specs/` if needed) | `docs/product/`, `docs/stakeholder-deck.html`, app code |
 | Build/QA agents | *Assigned later by `docs/architecture/agent-roster.md`* | Files outside assigned ownership |
+
+## Living Stakeholder Decks (Offline Dark Keynote HTML)
+- Both decks live side-by-side under `docs/` as **self-contained, single-file HTML** presentations (no external CDN dependencies, modern dark keynote theme, arrow-key/click nav, speaker notes toggle, `@media print` PDF support, and a link to the companion deck):
+  - **Functional / Product Deck:** `docs/stakeholder-deck.html` — created and updated by `product-manager` every time it creates or updates a deliverable under `docs/product/`.
+  - **Technical Architecture Deck:** `docs/technical-deck.html` — created and updated by `tech-lead` every time it creates or updates a deliverable under `docs/architecture/` or `docs/specs/`.
+- Clearly label illustrative simulations, synthetic data, and evidence tags (`[Grounded Fact]`, `[Illustrative Assumption]`, `[Open Decision]`) on slides as well as in Markdown docs.
 
 - Communicate handoffs through committed Markdown files, not assumptions from prior chat history.
 - Record unresolved decisions in `open-questions.md` (or an ADR's Open Questions section) so the user can approve at human gates.
