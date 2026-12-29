@@ -21,8 +21,9 @@ Always-on project rules shared by every agent working in this repository.
 ## Multi-Agent Workspace Ownership & Handoffs
 | Agent | Writes To | Does NOT Modify |
 | --- | --- | --- |
-| `product-manager` | `docs/product/**`, `docs/stakeholder-deck.html` | `docs/architecture/`, `docs/technical-deck.html`, `docs/specs/`, app code |
-| `tech-lead` | `docs/architecture/**`, `docs/technical-deck.html` (and high-level contract notes in `docs/specs/` if needed) | `docs/product/`, `docs/stakeholder-deck.html`, app code |
+| `product-manager` | `docs/product/**`, `docs/stakeholder-deck.html` | `docs/architecture/`, `docs/technical-deck.html`, `docs/specs/`, `docs/ux/`, app code |
+| `tech-lead` | `docs/architecture/**`, `docs/technical-deck.html` (and high-level contract notes in `docs/specs/` if needed) | `docs/product/`, `docs/stakeholder-deck.html`, `docs/ux/`, app code |
+| `ux-designer` | `docs/ux/**` | `docs/product/`, `docs/architecture/`, `docs/specs/`, `docs/*.html`, app code |
 | Build/QA agents | *Assigned later by `docs/architecture/agent-roster.md`* | Files outside assigned ownership |
 
 ## Living Stakeholder Decks (Offline Dark Keynote HTML)

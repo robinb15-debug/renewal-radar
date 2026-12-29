@@ -8,7 +8,7 @@
 
 ## 1. Synthetic Canadian Borrower Personas
 
-Three distinct personas are designed to cover the real spectrum of Canadian mortgage renewals and naturally exercise every core flow, edge case, and error state in `SPEC.md`.
+Three distinct personas cover the real spectrum of Canadian mortgage renewals, map cleanly to the approved **3-pillar spine** (*Pillar 1 Affordability · Pillar 2 Options · Pillar 3 Rate Structure*), and naturally exercise every edge case and error state in `SPEC.md`.
 
 ### Persona A — Priya & Marco Patel (*"The 5-Year Fixed Cliff Household"*)
 | Attribute | Synthetic Snapshot (`en-CA`, CAD) |
@@ -21,7 +21,7 @@ Three distinct personas are designed to cover the real spectrum of Canadian mort
 | **Cash Flow & Liquidity** | Dual-income salaried household (~$9,800/mo net chequing inflows; childcare + fixed bills leaving modest surplus) · **$28,000** combined in TFSA/HISA *(optional scope)* |
 | **Anxieties** | *"Our payment could jump $600–$900/month right alongside daycare. If we put $20,000 toward renewal, do we wipe out our safety net?"* |
 | **Goals** | Quantify exact payment delta at flat / +50 / +100 bps, test lump-sum prepayment impact vs. keeping an emergency buffer, and verify eligibility for an OSFI B-20 uninsured **straight switch**. |
-| **Key Prototype Flows** | Grants full scope (90-day duration) → Dashboard payment-shock + cash-flow buffer → Offer & Lump-Sum Simulator → Renewal & Negotiation Checklist. |
+| **Primary Pillar Highlight** | **Pillar 1 (Affordability + Lump-Sum Runway):** Tests 90-day full-scope grant, payment ceiling under daycare costs, $20k lump sum (~$130/mo relief vs. $8k left in TFSA), and straight-switch Checklist. |
 
 ### Persona B — David Chen (*"The Collateral-Charge / Irregular-Income Switcher"*)
 | Attribute | Synthetic Snapshot (`en-CA`, CAD) |
@@ -34,7 +34,7 @@ Three distinct personas are designed to cover the real spectrum of Canadian mort
 | **Cash Flow & Liquidity** | Self-employed consultant with **lumpy monthly inflows** in primary chequing (~$7,200/mo average, fluctuating $4,500–$11,000/mo) · **$35,000** HISA tax/buffer reserve *(optional scope)* |
 | **Anxieties** | *"I want to shop around early, but I heard my HELOC-linked mortgage makes switching expensive—and my bank's calculator forgets property tax and my uneven income."* |
 | **Goals** | Catch the T-120 rate-hold milestone early, understand **straight-switch vs. collateral-charge friction** (no automatic B-20 stress-test exemption), account for missing property-tax reserve, and test whether cash-flow coverage holds during a lean income month. |
-| **Key Prototype Flows** | Triggers `missing escrow/tax-reserve metadata` warning state → Highlights collateral-charge switch friction in checklist → Evaluates irregular cash-flow buffer + rate-hold countdown. |
+| **Primary Pillar Highlight** | **Pillar 2 (Options + Missing Escrow):** Triggers `missing escrow` warning, flags **collateral-charge switch friction** in neutral scorecard (no automatic B-20 exemption), T-140 prep window, and lumpy cash flow. |
 
 ### Persona C — Amélie Gagnon (*"The First-Renewal Privacy Skeptic"*)
 | Attribute | Synthetic Snapshot (`en-CA`, CAD) |
@@ -47,7 +47,7 @@ Three distinct personas are designed to cover the real spectrum of Canadian mort
 | **Cash Flow & Liquidity** | Steady single income (~$5,100/mo net chequing inflows) · **$42,000** in TFSA/HISA *(initially **excluded** via data-minimization toggle)* |
 | **Anxieties** | *"Why would a renewal tool need to peek at my TFSA or keep permanent access to my chequing account? I just want to know if my bank's letter is fair before the deadline."* |
 | **Goals** | Grant the **minimum viable scope** (mortgage + chequing only, **30-day** duration), compare bank's offered rate vs. 3-year fixed vs. variable term, read a clear action checklist before T-0, and **revoke consent immediately** once she exports/reviews her checklist. |
-| **Key Prototype Flows** | Data-minimization toggle (excludes TFSA/HISA) → 30-day consent grant → Offer Simulator (fixed vs. variable) → One-click revocation in Consent Ledger (proving immediate purge + audit log). |
+| **Primary Pillar Highlight** | **Pillar 3 + Consent Control:** Excludes TFSA/HISA via data-minimization toggle (`30`-day grant), compares fixed vs. variable term options, and triggers one-click Revoke (immediate purge + audit log). |
 
 ---
 

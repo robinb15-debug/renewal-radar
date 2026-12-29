@@ -1,0 +1,1550 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Renewal &amp; Rate-Shock Radar — Technical Architecture Deck (v1.0)</title>
+<style>
+  :root {
+    --bg-deep: #090D14;
+    --bg-mid: #0F1623;
+    --surface: #131B2A;
+    --surface-2: #182235;
+    --border: rgba(148, 163, 184, 0.16);
+    --border-strong: rgba(148, 163, 184, 0.28);
+    --text: #F1F5F9;
+    --text-muted: #94A3B8;
+    --text-dim: #64748B;
+    --teal: #2DD4BF;
+    --teal-soft: rgba(45, 212, 191, 0.12);
+    --amber: #F59E0B;
+    --amber-soft: rgba(245, 158, 11, 0.12);
+    --coral: #F43F5E;
+    --coral-soft: rgba(244, 63, 94, 0.12);
+    --emerald: #34D399;
+    --emerald-soft: rgba(52, 211, 153, 0.12);
+    --sky: #38BDF8;
+    --sky-soft: rgba(56, 189, 248, 0.12);
+    --font-sans: Inter, "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Menlo, Consolas, monospace;
+    --radius: 14px;
+    --radius-sm: 9px;
+    --chrome-h: 58px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg-deep);
+    color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(900px 520px at 14% -8%, rgba(56, 189, 248, 0.09), transparent 60%),
+      radial-gradient(760px 460px at 90% 105%, rgba(45, 212, 191, 0.08), transparent 62%),
+      linear-gradient(rgba(148, 163, 184, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.03) 1px, transparent 1px);
+    background-size: auto, auto, 48px 48px, 48px 48px;
+    z-index: 0;
+  }
+
+  .progress-track {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: rgba(148, 163, 184, 0.12);
+    z-index: 60;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 8.33%;
+    background: linear-gradient(90deg, var(--sky), var(--teal), var(--emerald));
+    transition: width 0.28s ease;
+  }
+
+  .deck {
+    position: relative;
+    z-index: 1;
+    width: 100vw;
+    height: calc(100vh - var(--chrome-h));
+    overflow: hidden;
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: clamp(22px, 3vw, 42px) clamp(24px, 4.4vw, 68px) 24px;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(14px) scale(0.992);
+    transition: opacity 0.26s ease, transform 0.26s ease, visibility 0.26s ease;
+    overflow-y: auto;
+  }
+  .slide.active {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0) scale(1);
+    z-index: 2;
+  }
+
+  .slide-inner {
+    width: 100%;
+    max-width: 1300px;
+    margin: auto;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(14px, 1.9vh, 22px);
+  }
+
+  .slide-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--teal);
+  }
+  .eyebrow .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--teal);
+    box-shadow: 0 0 10px var(--teal);
+  }
+  .eyebrow.sky { color: var(--sky); }
+  .eyebrow.sky .dot { background: var(--sky); box-shadow: 0 0 10px var(--sky); }
+  .eyebrow.amber { color: var(--amber); }
+  .eyebrow.amber .dot { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+  .eyebrow.coral { color: var(--coral); }
+  .eyebrow.coral .dot { background: var(--coral); box-shadow: 0 0 10px var(--coral); }
+  .eyebrow.emerald { color: var(--emerald); }
+  .eyebrow.emerald .dot { background: var(--emerald); box-shadow: 0 0 10px var(--emerald); }
+
+  .meta-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .badge-fact { background: var(--teal-soft); color: var(--teal); border-color: rgba(45, 212, 191, 0.32); }
+  .badge-assume { background: var(--amber-soft); color: var(--amber); border-color: rgba(245, 158, 11, 0.32); }
+  .badge-open { background: var(--coral-soft); color: var(--coral); border-color: rgba(244, 63, 94, 0.34); }
+  .badge-ok { background: var(--emerald-soft); color: var(--emerald); border-color: rgba(52, 211, 153, 0.32); }
+  .badge-sky { background: var(--sky-soft); color: var(--sky); border-color: rgba(56, 189, 248, 0.32); }
+  .badge-muted { background: rgba(148, 163, 184, 0.1); color: var(--text-muted); border-color: var(--border); }
+
+  h1.hero {
+    font-size: clamp(34px, 4.9vw, 60px);
+    line-height: 1.06;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    background: linear-gradient(125deg, #FFFFFF 0%, #E2E8F0 50%, #38BDF8 82%, #2DD4BF 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  h2.title {
+    font-size: clamp(23px, 2.8vw, 36px);
+    line-height: 1.15;
+    font-weight: 780;
+    letter-spacing: -0.025em;
+    color: #FFFFFF;
+  }
+  .subtitle {
+    font-size: clamp(13.5px, 1.3vw, 17px);
+    line-height: 1.48;
+    color: var(--text-muted);
+    max-width: 920px;
+  }
+  h3 { font-size: 14.5px; font-weight: 700; color: var(--text); letter-spacing: -0.01em; }
+  h4 { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
+  p, li { font-size: 13px; line-height: 1.48; color: #CBD5E1; }
+  ul.clean { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  ul.clean li { position: relative; padding-left: 14px; }
+  ul.clean li::before {
+    content: ""; position: absolute; left: 0; top: 8px;
+    width: 5px; height: 5px; border-radius: 50%; background: var(--teal);
+  }
+  ul.clean.sky li::before { background: var(--sky); }
+  ul.clean.amber li::before { background: var(--amber); }
+  ul.clean.coral li::before { background: var(--coral); }
+  ul.clean.emerald li::before { background: var(--emerald); }
+
+  .mono { font-family: var(--font-mono); font-size: 0.88em; }
+  strong { color: #FFFFFF; font-weight: 650; }
+  .small { font-size: 11.6px; color: var(--text-muted); line-height: 1.42; }
+
+  .disclaimer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 14px;
+    border-radius: var(--radius-sm);
+    background: rgba(245, 158, 11, 0.07);
+    border: 1px solid rgba(245, 158, 11, 0.25);
+    color: #FCD34D;
+    font-size: 11.6px;
+    font-weight: 500;
+  }
+  .disclaimer.ok {
+    background: rgba(52, 211, 153, 0.07);
+    border-color: rgba(52, 211, 153, 0.28);
+    color: #A7F3D0;
+  }
+  .disclaimer.coral {
+    background: rgba(244, 63, 94, 0.07);
+    border-color: rgba(244, 63, 94, 0.28);
+    color: #FDA4AF;
+  }
+  .disclaimer strong { color: #FFFFFF; }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }
+  .grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 11px; }
+  .grid-asym { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 15px; }
+
+  .card {
+    background: linear-gradient(180deg, rgba(24, 34, 53, 0.84), rgba(19, 27, 42, 0.95));
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 15px 17px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card.compact { padding: 12px 14px; gap: 6px; }
+  .card.accent-teal { border-top: 3px solid var(--teal); }
+  .card.accent-sky { border-top: 3px solid var(--sky); }
+  .card.accent-amber { border-top: 3px solid var(--amber); }
+  .card.accent-coral { border-top: 3px solid var(--coral); }
+  .card.accent-emerald { border-top: 3px solid var(--emerald); }
+
+  .kpi-val {
+    font-size: clamp(22px, 2.4vw, 30px);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: #FFFFFF;
+    font-family: var(--font-mono);
+  }
+  .kpi-val.teal { color: var(--teal); }
+  .kpi-val.sky { color: var(--sky); }
+  .kpi-val.emerald { color: var(--emerald); }
+  .kpi-val.amber { color: var(--amber); }
+  .kpi-val.coral { color: var(--coral); }
+
+  /* Tables */
+  .table-wrap {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: rgba(19, 27, 42, 0.88);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.2px;
+  }
+  th {
+    text-align: left;
+    padding: 9px 12px;
+    background: rgba(15, 22, 35, 0.95);
+    color: var(--text-muted);
+    font-size: 10.6px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--border-strong);
+  }
+  td {
+    padding: 9px 12px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+    color: #CBD5E1;
+    vertical-align: top;
+    line-height: 1.4;
+  }
+  tr:last-child td { border-bottom: none; }
+
+  .method {
+    display: inline-block;
+    min-width: 48px;
+    text-align: center;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+  .m-post { background: var(--sky-soft); color: var(--sky); border: 1px solid rgba(56, 189, 248, 0.35); }
+  .m-get { background: var(--emerald-soft); color: var(--emerald); border: 1px solid rgba(52, 211, 153, 0.35); }
+  .m-patch { background: var(--amber-soft); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.35); }
+  .m-revoke { background: var(--coral-soft); color: var(--coral); border: 1px solid rgba(244, 63, 94, 0.35); }
+
+  /* Diagram frame */
+  .diagram-box {
+    background: linear-gradient(180deg, rgba(15, 22, 35, 0.92), rgba(11, 16, 26, 0.96));
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .diagram-box svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  /* Code / Tree */
+  pre.code {
+    background: #0B111C;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 13px 15px;
+    font-family: var(--font-mono);
+    font-size: 11.4px;
+    line-height: 1.5;
+    color: #CBD5E1;
+    overflow-x: auto;
+  }
+  pre.code .c { color: #64748B; }
+  pre.code .k { color: var(--teal); }
+  pre.code .s { color: var(--sky); }
+  pre.code .a { color: var(--amber); }
+
+  /* Chrome footer */
+  .chrome {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    height: var(--chrome-h);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    background: rgba(9, 13, 20, 0.94);
+    border-top: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    z-index: 50;
+    gap: 12px;
+  }
+  .chrome-group { display: flex; align-items: center; gap: 8px; }
+  .deck-footer-brand { font-size: 11.4px; color: var(--text-dim); letter-spacing: 0.02em; }
+  .counter {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-muted);
+    min-width: 54px;
+    text-align: center;
+  }
+  .btn {
+    appearance: none;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: var(--font-sans);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.16s ease, border-color 0.16s ease;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-2); border-color: var(--teal); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .btn.active { background: var(--teal-soft); border-color: var(--teal); color: var(--teal); }
+  .kbd {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--text-muted);
+  }
+
+  /* Notes Drawer */
+  .notes-drawer {
+    position: fixed;
+    left: 16px; right: 16px; bottom: calc(var(--chrome-h) + 10px);
+    max-width: 960px;
+    margin: 0 auto;
+    background: rgba(15, 22, 35, 0.98);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    padding: 14px 18px;
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
+    z-index: 55;
+    transform: translateY(18px);
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.22s ease;
+  }
+  .notes-drawer.open { transform: translateY(0); opacity: 1; visibility: visible; }
+  .notes-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .notes-title { font-size: 12px; font-weight: 700; color: var(--teal); letter-spacing: 0.04em; }
+  .notes-body { font-size: 12.8px; line-height: 1.5; color: #E2E8F0; }
+
+  /* Overview Grid */
+  .overview-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(9, 13, 20, 0.96);
+    z-index: 70;
+    padding: 28px;
+    display: none;
+    flex-direction: column;
+    gap: 18px;
+    overflow-y: auto;
+  }
+  .overview-modal.open { display: flex; }
+  .overview-head { display: flex; align-items: center; justify-content: space-between; }
+  .overview-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .ov-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    text-align: left;
+    cursor: pointer;
+    color: var(--text);
+    font-family: var(--font-sans);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    transition: border-color 0.16s ease, transform 0.16s ease;
+  }
+  .ov-card:hover { border-color: var(--sky); transform: translateY(-2px); }
+  .ov-card.current { border-color: var(--teal); background: rgba(45, 212, 191, 0.08); }
+  .ov-num { font-family: var(--font-mono); font-size: 10.5px; color: var(--teal); font-weight: 700; }
+  .ov-sec { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim); }
+  .ov-title { font-size: 13px; font-weight: 700; line-height: 1.3; }
+
+  @media (max-width: 960px) {
+    .grid-4, .grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3, .grid-asym { grid-template-columns: 1fr; }
+    .overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .chrome-hide-sm { display: none; }
+  }
+  @media (max-width: 640px) {
+    .grid-2, .grid-4, .grid-5 { grid-template-columns: 1fr; }
+  }
+
+  /* Print PDF Support — 1 slide per landscape page */
+  @media print {
+    @page { size: landscape; margin: 0.35in; }
+    html, body {
+      height: auto;
+      overflow: visible;
+      background: #090D14 !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .progress-track, .chrome, .notes-drawer, .overview-modal { display: none !important; }
+    .deck { height: auto; overflow: visible; }
+    .slide {
+      position: relative !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+      transform: none !important;
+      overflow: visible !important;
+      page-break-after: always;
+      break-after: page;
+      min-height: 92vh;
+      padding: 20px 26px !important;
+    }
+    .slide:last-of-type { page-break-after: auto; break-after: auto; }
+  }
+</style>
+</head>
+<body>
+
+<div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+
+<main class="deck" id="deck">
+
+  <!-- SLIDE 1: COVER -->
+  <section class="slide active" data-section="Overview" data-title="Technical Architecture Deck" data-notes="Welcome to the lean v1.0 Technical Architecture Deck for Renewal & Rate-Shock Radar. Keep this deck tight — 12 slides covering architecture, FDX-aligned read-only API contract, server-side revocation invariant, Canadian mortgage math boundaries, and our 4-role build-agent roster. Status is Draft pending Gate 1/2 human approval.">
+    <div class="slide-inner" style="justify-content:center; gap:26px;">
+      <div class="slide-meta">
+        <span class="eyebrow sky"><span class="dot"></span>Tech Lead Architecture Briefing · v1.0</span>
+        <div class="meta-right">
+          <span class="badge badge-open">Draft — Pending Gate 1 / 2</span>
+          <span class="badge badge-fact">Canada CDBF Phase 1</span>
+          <span class="badge badge-muted">Offline Single-File</span>
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:14px;">
+        <h1 class="hero">Renewal &amp; Rate-Shock Radar<br>Technical Architecture</h1>
+        <p class="subtitle">Lean, zero-PII, read-only prototype combining <strong>FDX v6-aligned banking reads</strong>, <strong>India AA-inspired consent grants</strong>, server-enforced revocation, and deterministic <strong>Canadian mortgage math</strong> — built by a 4-role zero-overlap agent roster.</p>
+      </div>
+
+      <div class="grid-4">
+        <div class="card compact accent-teal">
+          <h4>Write / Payment Endpoints</h4>
+          <div class="kpi-val teal">0</div>
+          <span class="small">Strictly read-only Phase 1 scope</span>
+        </div>
+        <div class="card compact accent-sky">
+          <h4>Core Mock API Routes</h4>
+          <div class="kpi-val sky">7</div>
+          <span class="small">Consent lifecycle + scoped reads</span>
+        </div>
+        <div class="card compact accent-amber">
+          <h4>CA Mortgage Data Gaps</h4>
+          <div class="kpi-val amber">4</div>
+          <span class="small">Explicit fallback badges (never $0)</span>
+        </div>
+        <div class="card compact accent-emerald">
+          <h4>Build-Agent Roles</h4>
+          <div class="kpi-val emerald">4</div>
+          <span class="small">Disjoint paths · 3 execution waves</span>
+        </div>
+      </div>
+
+      <div class="disclaimer">
+        <strong>Synthetic Data Only · Decision Support, Not Advice:</strong> All schemas, rates, balances, and lender quotes in this prototype are illustrative simulations. Zero real bank APIs, live credentials, PII, or restricted FDX specification files are stored in this repository.
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 2: GUARDRAILS & DOC DRIFT -->
+  <section class="slide" data-section="Context" data-title="Regulatory Anchors & Guardrails" data-notes="Anchor the technical design on two verified pillars: Canada's CDBF Phase 1 rules (read-only, Bank of Canada oversight, OBSI complaints body, FDX designated Nov 20 2026 via FDX Canada Council, no screen scraping) and our non-negotiable AGENTS.md invariants. Call out the doc-drift we spotted between solution-approach.md and open-questions.md so PM aligns OQ-03 vs OQ-04 cleanly at Gate 1.">
+    <div class="slide-inner">
+      <div class="slide-meta">
+        <span class="eyebrow"><span class="dot"></span>01 · Boundaries &amp; Compliance</span>
+        <div class="meta-right">
+          <span class="badge badge-fact">[Grounded Fact]</span>
+          <span class="badge badge-open">Doc Drift Flagged</span>
+        </div>
+      </div>
+      <h2 class="title">Regulatory Anchors &amp; Non-Negotiable Invariants</h2>
+      <div class="grid-2">
+        <div class="card accent-teal">
+          <h3>Canada CDBF Phase 1 Baseline</h3>
+          <ul class="clean">
+            <li><strong>Read-only scope:</strong> chequing/savings, online investments, lending/credit only.</li>
+            <li><strong>Governance:</strong> Bank of Canada oversight; <strong>OBSI</strong> designated external complaints body.</li>
+            <li><strong>Technical standard:</strong> <strong>FDX</strong> designated via FDX Canada Council (Nov 20, 2026).</li>
+            <li><strong>Prohibited / deferred:</strong> Screen-scraping banned; payment initiation deferred to <strong>Phase 2</strong>.</li>
+          </ul>
+        </div>
+        <div class="card accent-coral">
+          <h3>AGENTS.md Engineering Invariants</h3>
+          <ul class="clean coral">
+            <li><strong>Synthetic data only:</strong> zero live credentials, real APIs, or PII in public repo.</li>
+            <li><strong>No restricted FDX dumps:</strong> original notes, field maps &amp; local placeholders only.</li>
+            <li><strong>API-layer revocation:</strong> blocks/purges reads server-side + emits audit event (never UI-only).</li>
+            <li><strong>Illustrative labels:</strong> every calculation flagged as simulation, never financial advice.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="disclaimer">
+        <strong>Doc-Drift Flagged for Gate 1:</strong> <span class="mono">docs/product/solution-approach.md</span> (lines 17 &amp; 25) cites <span class="mono">OQ-04</span> for data-minimization toggle semantics. <span class="mono">open-questions.md</span> assigns <strong><span class="mono">OQ-03</span> → toggle semantics (<span class="mono">PATCH /consents/{id}</span>)</strong> and <strong><span class="mono">OQ-04</span> → revocation persistence &amp; audit trail</strong>. Tech docs follow <span class="mono">open-questions.md</span>.
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 3: SYSTEM CONTEXT SVG -->
+  <section class="slide" data-section="Architecture" data-title="System Context & Lean Stack" data-notes="Walk through our lean local-demo stack from ADR-001: Vite + React + TypeScript SPA talking via same-origin proxy to a tiny Node + Hono mock API on localhost:8787. Emphasize why we rejected Next.js SSR, client-only MSW mocks, Python FastAPI split runtimes, and Postgres/Docker — maximum clarity for demonstrating API-layer revocation with zero setup friction.">
+    <div class="slide-inner">
+      <div class="slide-meta">
+        <span class="eyebrow sky"><span class="dot"></span>02 · ADR-001 (Draft)</span>
+        <div class="meta-right">
+          <span class="badge badge-sky">Vite + React + Hono</span>
+          <span class="badge badge-assume">[Provisional — Gate 1/2]</span>
+        </div>
+      </div>
+      <h2 class="title">Lean System Context &amp; Cohesive Local Stack</h2>
+
+      <div class="diagram-box">
+        <svg viewBox="0 0 1100 280" role="img" aria-label="System Context Architecture Diagram">
+          <defs>
+            <marker id="arrTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#2DD4BF"/>
+            </marker>
+            <marker id="arrSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#38BDF8"/>
+            </marker>
+            <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#F59E0B"/>
+            </marker>
+          </defs>
+
+          <!-- Zone labels -->
+          <rect x="18" y="18" width="275" height="244" rx="14" fill="rgba(56,189,248,0.05)" stroke="rgba(56,189,248,0.3)" stroke-dasharray="5 5"/>
+          <text x="34" y="42" fill="#38BDF8" font-size="11" font-weight="700" letter-spacing="1.2">BROWSER · VITE + REACT + TS</text>
+
+          <rect x="330" y="18" width="752" height="244" rx="14" fill="rgba(45,212,191,0.04)" stroke="rgba(45,212,191,0.28)" stroke-dasharray="5 5"/>
+          <text x="346" y="42" fill="#2DD4BF" font-size="11" font-weight="700" letter-spacing="1.2">LOCALHOST:8787 · NODE + HONO MOCK API (ZERO DB)</text>
+
+          <!-- SPA Box -->
+          <rect x="36" y="64" width="239" height="84" rx="10" fill="#131B2A" stroke="#38BDF8" stroke-width="1.5"/>
+          <text x="155" y="92" text-anchor="middle" fill="#FFFFFF" font-size="13.5" font-weight="700">3-Pillar UI + Consent Ledger</text>
+          <text x="155" y="112" text-anchor="middle" fill="#94A3B8" font-size="11">src/app · components · styles</text>
+          <text x="155" y="130" text-anchor="middle" fill="#38BDF8" font-size="10.5" font-family="ui-monospace, monospace">AbortController purge on revoke</text>
+
+          <!-- Math Box -->
+          <rect x="36" y="166" width="239" height="76" rx="10" fill="#131B2A" stroke="#34D399" stroke-width="1.5"/>
+          <text x="155" y="193" text-anchor="middle" fill="#FFFFFF" font-size="13" font-weight="700">Pure CA Mortgage Math</text>
+          <text x="155" y="212" text-anchor="middle" fill="#94A3B8" font-size="11">src/lib/mortgage/* (no side effects)</text>
+          <text x="155" y="229" text-anchor="middle" fill="#34D399" font-size="10.5" font-family="ui-monospace, monospace">Semi-annual fixed · Neutral scorecard</text>
+
+          <!-- Proxy Arrow -->
+          <line x1="275" y1="106" x2="352" y2="106" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrSky)"/>
+          <text x="313" y="96" text-anchor="middle" fill="#94A3B8" font-size="10" font-family="ui-monospace, monospace">/api/v1</text>
+
+          <!-- Routes -->
+          <rect x="356" y="64" width="180" height="84" rx="10" fill="#131B2A" stroke="#2DD4BF" stroke-width="1.5"/>
+          <text x="446" y="91" text-anchor="middle" fill="#FFFFFF" font-size="13" font-weight="700">Consent &amp; Audit API</text>
+          <text x="446" y="111" text-anchor="middle" fill="#94A3B8" font-size="10.8" font-family="ui-monospace, monospace">POST/GET /consents</text>
+          <text x="446" y="128" text-anchor="middle" fill="#94A3B8" font-size="10.8" font-family="ui-monospace, monospace">revoke · PATCH · audit</text>
+
+          <!-- consentGuard Chokepoint -->
+          <rect x="576" y="106" width="196" height="106" rx="10" fill="rgba(244,63,94,0.1)" stroke="#F43F5E" stroke-width="2"/>
+          <text x="674" y="135" text-anchor="middle" fill="#FDA4AF" font-size="13" font-weight="800">consentGuard</text>
+          <text x="674" y="153" text-anchor="middle" fill="#F1F5F9" font-size="10.5">Single Middleware Gate</text>
+          <text x="674" y="172" text-anchor="middle" fill="#94A3B8" font-size="10" font-family="ui-monospace, monospace">1. Exists?  2. Revoked?</text>
+          <text x="674" y="189" text-anchor="middle" fill="#94A3B8" font-size="10" font-family="ui-monospace, monospace">3. Expired? 4. In scope?</text>
+
+          <line x1="446" y1="148" x2="446" y2="176" stroke="#2DD4BF" stroke-width="2"/>
+          <line x1="446" y1="176" x2="572" y2="176" stroke="#2DD4BF" stroke-width="2" marker-end="url(#arrTeal)"/>
+
+          <!-- Accounts Route label -->
+          <text x="510" y="168" text-anchor="middle" fill="#2DD4BF" font-size="9.5" font-family="ui-monospace, monospace">/accounts*</text>
+
+          <!-- In-Memory Store -->
+          <rect x="820" y="64" width="236" height="82" rx="10" fill="#131B2A" stroke="#F59E0B" stroke-width="1.5"/>
+          <text x="938" y="92" text-anchor="middle" fill="#FFFFFF" font-size="13" font-weight="700">Consent + Audit Store</text>
+          <text x="938" y="111" text-anchor="middle" fill="#94A3B8" font-size="10.8">Immutable anonymized events</text>
+          <text x="938" y="128" text-anchor="middle" fill="#F59E0B" font-size="10.5" font-family="ui-monospace, monospace">No balances / zero PII</text>
+
+          <!-- Synthetic Data -->
+          <rect x="820" y="166" width="236" height="76" rx="10" fill="#131B2A" stroke="#2DD4BF" stroke-width="1.5"/>
+          <text x="938" y="193" text-anchor="middle" fill="#FFFFFF" font-size="13" font-weight="700">Synthetic Seed Store</text>
+          <text x="938" y="212" text-anchor="middle" fill="#94A3B8" font-size="10.8">server/data · 3 CA personas</text>
+          <text x="938" y="229" text-anchor="middle" fill="#2DD4BF" font-size="10.5" font-family="ui-monospace, monospace">4 gap/error scenarios</text>
+
+          <line x1="536" y1="100" x2="814" y2="100" stroke="#F59E0B" stroke-width="1.8" marker-end="url(#arrAmber)"/>
+          <line x1="772" y1="142" x2="814" y2="115" stroke="#F59E0B" stroke-width="1.8" marker-end="url(#arrAmber)"/>
+          <line x1="772" y1="196" x2="814" y2="196" stroke="#2DD4BF" stroke-width="2" marker-end="url(#arrTeal)"/>
+        </svg>
+      </div>
+
+      <div class="grid-4">
+        <div class="card compact">
+          <h4>Rejected: Next.js SSR</h4>
+          <span class="small">Adds RSC caching risks around post-revocation data clearing; unnecessary for local demo.</span>
+        </div>
+        <div class="card compact">
+          <h4>Rejected: Client-Only MSW</h4>
+          <span class="small">Weakens proof of a real server-side HTTP <span class="mono">403 CONSENT_REVOKED</span> boundary.</span>
+        </div>
+        <div class="card compact">
+          <h4>Rejected: Python FastAPI</h4>
+          <span class="small">Splits runtime ecosystems and duplicates TS mortgage types across two stacks.</span>
+        </div>
+        <div class="card compact">
+          <h4>Rejected: Postgres / Docker</h4>
+          <span class="small">Unneeded setup overhead for synthetic data that resets cleanly between demos.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 4: API SPEC EVALUATION -->
+  <section class="slide" data-section="Specs" data-title="FDX v6 vs India AA vs UK/AU CDR" data-notes="Compare the three open-banking patterns we evaluated without reproducing any restricted FDX files. FDX v6 gives our read-only Canadian data shapes; India AA (ReBIT) inspires our explicit ConsentGrant fields (patterns only, no Sahamati/AA infra); UK/AU CDR informs single-click dashboard revocation. Also emphasize that Canadian mortgage specifics are gaps in FDX.">
+    <div class="slide-inner">
+      <div class="slide-meta">
+        <span class="eyebrow"><span class="dot"></span>03 · Spec Evaluation</span>
+        <div class="meta-right">
+          <span class="badge badge-fact">Pattern Notes Only</span>
+          <span class="badge badge-muted">Zero Restricted Copies</span>
+        </div>
+      </div>
+      <h2 class="title">Read-Only Pattern Evaluation: FDX v6 · India AA · UK/AU CDR</h2>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Dimension</th>
+              <th>FDX v6 (CA Standard)</th>
+              <th>India AA / ReBIT (Pattern Borrow)</th>
+              <th>UK / AU CDR (Reference)</th>
+              <th>Prototype Decision</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Role</strong></td>
+              <td>Account, loan &amp; transaction read vocabulary</td>
+              <td>Explicit consent artefact &amp; UX pattern</td>
+              <td>Plain-language consent &amp; revoke clarity</td>
+              <td><strong>FDX-aligned reads + AA-style grants</strong></td>
+            </tr>
+            <tr>
+              <td><strong>Read-Only Fit</strong></td>
+              <td>Deposit, investment &amp; lending reads</td>
+              <td>Consent-gated FIU read model</td>
+              <td>Mature read-only scopes</td>
+              <td>Matches CDBF Phase 1 exactly</td>
+            </tr>
+            <tr>
+              <td><strong>Consent Fields</strong></td>
+              <td>OAuth consent records; varied UX</td>
+              <td><span class="mono">Purpose</span>, <span class="mono">FIDataRange</span>, <span class="mono">fetchType</span>, <span class="mono">Frequency</span></td>
+              <td>Strict time caps &amp; duration copy</td>
+              <td><strong>Adopt AA fields in <span class="mono">ConsentGrant</span></strong></td>
+            </tr>
+            <tr>
+              <td><strong>Revocation</strong></td>
+              <td>Data-holder token invalidation</td>
+              <td><span class="mono">REVOKED</span> artefact + audit trail</td>
+              <td>1-click consumer dashboard revoke</td>
+              <td><strong>Server guard + anonymized audit log</strong></td>
+            </tr>
+            <tr>
+              <td><strong>CA Mortgages</strong></td>
+              <td>4 key renewal fields optional/absent</td>
+              <td>Not mortgage-specific</td>
+              <td>Not Canada-specific</td>
+              <td><strong>Explicit <span class="mono">MISSING</span> / <span class="mono">UNKNOWN</span> fallbacks</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-4">
+        <div class="card compact accent-sky">
+          <h4 class="mono">purpose</h4>
+          <span class="small"><span class="mono">{ code, text }</span> locks grant to <em>"Mortgage renewal readiness"</em> (no bundling).</span>
+        </div>
+        <div class="card compact accent-teal">
+          <h4 class="mono">fiDataRange</h4>
+          <span class="small"><span class="mono">{ from, to }</span> bounds transaction history lookback on the server.</span>
+        </div>
+        <div class="card compact accent-amber">
+          <h4 class="mono">fetchType</h4>
+          <span class="small"><span class="mono">ONE_TIME | PERIODIC</span> expresses read cadence clearly to everyday users.</span>
+        </div>
+        <div class="card compact accent-emerald">
+          <h4 class="mono">frequency</h4>
+          <span class="small"><span class="mono">{ unit: "DAY", value: 1 }</span> inside 30/90-day duration window. <em>Patterns only — no AA infra.</em></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 5: 3-PILLAR DATA MATRIX & 4 MORTGAGE GAPS -->
+  <section class="slide" data-section="Specs" data-title="3-Pillar Fields & 4 CA Mortgage Gaps" data-notes="Highlight the leaner 3-pillar spine PM is finalizing (Top Context Strip + 3 user questions) marked Provisional — Gate 1, then walk through the inline SVG showing our 4 Canadian mortgage data gaps in FDX and how each degrades safely instead of silently guessing or showing $0.">
+    <div class="slide-inner">
+      <div class="slide-meta">
+        <span class="eyebrow amber"><span class="dot"></span>04 · Minimum Data &amp; Gaps</span>
+        <div class="meta-right">
+          <span class="badge badge-assume">[Provisional — Gate 1]</span>
+          <span class="badge badge-fact">Never Show $0 for Missing</span>
+        </div>
+      </div>
+      <h2 class="title">Lean 3-Pillar Field Matrix &amp; 4 Canadian Mortgage Gaps</h2>
+
+      <div class="grid-4">
+        <div class="card compact accent-sky">
+          <h4>Top Context Strip</h4>
+          <span class="small"><span class="mono">T-X days</span> maturity countdown, consent status, expiry date &amp; scoped account chips.</span>
+        </div>
+        <div class="card compact accent-teal">
+          <h4>Pillar 1 · Affordability</h4>
+          <span class="small"><em>How much can I pay?</em> Balance, rate, amort, recurring income/bills, lump sum vs. runway &amp; breathing-room lever.</span>
+        </div>
+        <div class="card compact accent-amber">
+          <h4>Pillar 2 · Stay / Switch</h4>
+          <span class="small"><em>Stay, switch or shop?</em> 90–120d rate hold, charge type, neutral lender scorecard &amp; switch break-even.</span>
+        </div>
+        <div class="card compact accent-emerald">
+          <h4>Pillar 3 · Rate Structure</h4>
+          <span class="small"><em>What structure fits?</em> Fixed vs. variable (VRM/ARM), term length, penalty risk &amp; compounding note.</span>
+        </div>
+      </div>
+
+      <div class="diagram-box">
+        <svg viewBox="0 0 1100 220" role="img" aria-label="4 Canadian Mortgage Data Gap Fallback Flow">
+          <!-- Column Headers -->
+          <text x="155" y="24" text-anchor="middle" fill="#94A3B8" font-size="11" font-weight="700" letter-spacing="1">FDX / MOCK LOAN GAP</text>
+          <text x="495" y="24" text-anchor="middle" fill="#F59E0B" font-size="11" font-weight="700" letter-spacing="1">EXPLICIT SIGNAL IN PAYLOAD</text>
+          <text x="860" y="24" text-anchor="middle" fill="#2DD4BF" font-size="11" font-weight="700" letter-spacing="1">SAFE FALLBACK &amp; USER ACTION</text>
+
+          <!-- Row 1 -->
+          <rect x="20" y="38" width="270" height="36" rx="8" fill="#131B2A" stroke="#334155"/>
+          <text x="36" y="61" fill="#F1F5F9" font-size="12" font-weight="600">1. Property Tax / Escrow</text>
+          <line x1="290" y1="56" x2="346" y2="56" stroke="#F59E0B" stroke-width="1.8"/>
+          <rect x="348" y="38" width="294" height="36" rx="8" fill="rgba(245,158,11,0.1)" stroke="#F59E0B"/>
+          <text x="495" y="61" text-anchor="middle" fill="#FCD34D" font-size="11.5" font-family="ui-monospace, monospace">escrowStatus: "MISSING" (null)</text>
+          <line x1="642" y1="56" x2="690" y2="56" stroke="#2DD4BF" stroke-width="1.8"/>
+          <rect x="692" y="38" width="388" height="36" rx="8" fill="#131B2A" stroke="#2DD4BF"/>
+          <text x="708" y="61" fill="#E2E8F0" font-size="11.5">Never $0 · Warn + optional "User-entered estimate"</text>
+
+          <!-- Row 2 -->
+          <rect x="20" y="84" width="270" height="36" rx="8" fill="#131B2A" stroke="#334155"/>
+          <text x="36" y="107" fill="#F1F5F9" font-size="12" font-weight="600">2. Charge Type (Std / Collateral)</text>
+          <line x1="290" y1="102" x2="346" y2="102" stroke="#F43F5E" stroke-width="1.8"/>
+          <rect x="348" y="84" width="294" height="36" rx="8" fill="rgba(244,63,94,0.1)" stroke="#F43F5E"/>
+          <text x="495" y="107" text-anchor="middle" fill="#FDA4AF" font-size="11.5" font-family="ui-monospace, monospace">chargeType: "UNKNOWN" | "COLLATERAL"</text>
+          <line x1="642" y1="102" x2="690" y2="102" stroke="#2DD4BF" stroke-width="1.8"/>
+          <rect x="692" y="84" width="388" height="36" rx="8" fill="#131B2A" stroke="#2DD4BF"/>
+          <text x="708" y="107" fill="#E2E8F0" font-size="11.5">OSFI B-20 switch-friction warning + checklist item</text>
+
+          <!-- Row 3 -->
+          <rect x="20" y="130" width="270" height="36" rx="8" fill="#131B2A" stroke="#334155"/>
+          <text x="36" y="153" fill="#F1F5F9" font-size="12" font-weight="600">3. Annual Prepayment Cap</text>
+          <line x1="290" y1="148" x2="346" y2="148" stroke="#F59E0B" stroke-width="1.8"/>
+          <rect x="348" y="130" width="294" height="36" rx="8" fill="rgba(245,158,11,0.1)" stroke="#F59E0B"/>
+          <text x="495" y="153" text-anchor="middle" fill="#FCD34D" font-size="11.5" font-family="ui-monospace, monospace">prepaymentCapPct: null</text>
+          <line x1="642" y1="148" x2="690" y2="148" stroke="#2DD4BF" stroke-width="1.8"/>
+          <rect x="692" y="130" width="388" height="36" rx="8" fill="#131B2A" stroke="#2DD4BF"/>
+          <text x="708" y="153" fill="#E2E8F0" font-size="11.5">Illustrative 15% cap placeholder + manual override</text>
+
+          <!-- Row 4 -->
+          <rect x="20" y="176" width="270" height="36" rx="8" fill="#131B2A" stroke="#334155"/>
+          <text x="36" y="199" fill="#F1F5F9" font-size="12" font-weight="600">4. Penalty Calculation Method</text>
+          <line x1="290" y1="194" x2="346" y2="194" stroke="#F43F5E" stroke-width="1.8"/>
+          <rect x="348" y="176" width="294" height="36" rx="8" fill="rgba(244,63,94,0.1)" stroke="#F43F5E"/>
+          <text x="495" y="199" text-anchor="middle" fill="#FDA4AF" font-size="11.5" font-family="ui-monospace, monospace">penaltyMethod: "MISSING"</text>
+          <line x1="642" y1="194" x2="690" y2="194" stroke="#2DD4BF" stroke-width="1.8"/>
+          <rect x="692" y="176" width="388" height="36" rx="8" fill="#131B2A" stroke="#2DD4BF"/>
+          <text x="708" y="199" fill="#E2E8F0" font-size="11.5">Explicit Pillar 3 prompt: IRD vs. 3 months' interest</text>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 6: MOCK REST API CONTRACT -->
+  <section class="slide" data-section="API Contract" data-title="Consolidated Read-Only Mock API" data-notes="Present the 7-endpoint consolidated mock REST contract under /api/v1. Note PATCH /consents/{id} is marked Provisional — OQ-03 (in-place TFSA/HISA data-minimization toggle). Call out explicitly that ZERO payment initiation, transfer, or lender-switch write endpoints exist anywhere in the contract.">
+    <div class="slide-inner">
+      <div class="slide-meta">
+        <span class="eyebrow sky"><span class="dot"></span>05 · Mock REST Contract (/api/v1)</span>
+        <div class="meta-right">
+          <span class="badge badge-ok">0 Payment / Write Routes</span>
+          <span class="badge badge-assume">X-Consent-Id Header</span>
+        </div>
+      </div>
+      <h2 class="title">Consolidated Mock REST API Contract</h2>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Method &amp; Endpoint</th>
+              <th>Gate</th>
+              <th>Purpose &amp; Contract Behaviour</th>
+              <th>Audit Event</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="method m-post">POST</span> <span class="mono">/consents</span></td>
+              <td>Public</td>
+              <td>Create AA-style grant (<span class="mono">purpose</span>, <span class="mono">fiDataRange</span>, <span class="mono">fetchType</span>, <span class="mono">frequency</span>, <span class="mono">30|90d</span>). Returns <span class="mono">201</span>.</td>
+              <td class="mono">CONSENT_GRANTED</td>
+            </tr>
+            <tr>
+              <td><span class="method m-get">GET</span> <span class="mono">/consents</span></td>
+              <td>Public</td>
+              <td>List active / expired / revoked metadata only — zero balances or transactions.</td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td><span class="method m-patch">PATCH</span> <span class="mono">/consents/{id}</span></td>
+              <td>Active</td>
+              <td>Toggle optional <span class="mono">TFSA/HISA</span> scope in place <span class="badge badge-assume" style="padding:1px 6px;">Provisional — OQ-03</span></td>
+              <td class="mono">SCOPE_UPDATED</td>
+            </tr>
+            <tr>
+              <td><span class="method m-revoke">POST</span> <span class="mono">/consents/{id}/revoke</span></td>
+              <td>Idempotent</td>
+              <td>Marks <span class="mono">REVOKED</span> immediately, invalidates reads server-side, clears cache.</td>
+              <td class="mono">CONSENT_REVOKED</td>
+            </tr>
+            <tr>
+              <td><span class="method m-get">GET</span> <span class="mono">/audit-events</span></td>
+              <td>Public</td>
+              <td>Immutable anonymized log (<span class="mono">eventId</span>, <span class="mono">consentId</span>, <span class="mono">type</span>, <span class="mono">ts</span>). Zero PII.</td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td><span class="method m-get">GET</span> <span class="mono">/accounts</span></td>
+              <td><strong>consentGuard</strong></td>
+              <td>Scoped accounts only (omits excluded <span class="mono">TFSA/HISA</span> server-side) + 4 gap flags.</td>
+              <td class="mono">READ_BLOCKED_*</td>
+            </tr>
+            <tr>
+              <td><span class="method m-get">GET</span> <span class="mono">/accounts/{id}/transactions</span></td>
+              <td><strong>Guard + Scope</strong></td>
+              <td>Transactions bounded by <span class="mono">fiDataRange</span>. <span class="mono">403</span> if excluded; <span class="mono">200 []</span> if empty.</td>
+              <td class="mono">READ_BLOCKED_*</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="disclaimer ok">
+        <strong>Explicit Phase 1 Read-Only Confirmation:</strong> No endpoints exist for payment initiation, fund transfers, account updates, credit applications, or automated lender switching. Only consent-lifecycle metadata mutates. Any optional demo error switcher is isolated under <span class="mono">/api/v1/_demo/scenario</span>.
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 7: REVOCATION SEQUENCE SVG -->
+  <section class="slide" data-section="Security" data-title="API-Layer Revocation Sequence" data-notes="This sequence diagram proves our #1 security differentiator: revoking consent works at the API/data layer, never merely hiding DOM elements. Walk left-to-right: click Revoke → POST /revoke mutates store & emits CONSENT_REVOKED → UI clears figures & aborts in-flight requests → any subsequent GET /accounts hits consentGuard and fails with 403 CONSENT_REVOKED + READ_BLOCKED_REVOKED audit event.">
+    <div class="slide-inner">
+      <div class="slide-meta">
+        <span class="eyebrow coral"><span class="dot"></span>06 · Security Invariant</span>
+        <div class="meta-right">
+          <span class="badge badge-fact">API / Data-Layer Enforced</span>
+          <span class="badge badge-open">Never UI-Only Hiding</span>
+        </div>
+      </div>
+      <h2 class="title">Consent Revocation &amp; Audit Sequence</h2>
+
+      <div class="diagram-box">
+        <svg viewBox="0 0 1100 310" role="img" aria-label="Revocation Sequence Diagram">
+          <defs>
+            <marker id="sqTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#2DD4BF"/>
+            </marker>
+            <marker id="sqCoral" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#F43F5E"/>
+            </marker>
+            <marker id="sqAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#F59E0B"/>
+            </marker>
+          </defs>
+
+          <!-- Lifelines -->
+          <rect x="60" y="14" width="160" height="36" rx="8" fill="#131B2A" stroke="#38BDF8" stroke-width="1.5"/>
+          <text x="140" y="37" text-anchor="middle" fill="#FFFFFF" font-size="12.5" font-weight="700">Browser UI (React)</text>
+          <line x1="140" y1="50" x2="140" y2="294" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 5"/>
+
+          <rect x="330" y="14" width="170" height="36" rx="8" fill="#131B2A" stroke="#F43F5E" stroke-width="1.5"/>
+          <text x="415" y="37" text-anchor="middle" fill="#FFFFFF" font-size="12.5" font-weight="700">Hono + consentGuard</text>
+          <line x1="415" y1="50" x2="415" y2="294" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 5"/>
+
+          <rect x="615" y="14" width="170" height="36" rx="8" fill="#131B2A" stroke="#F59E0B" stroke-width="1.5"/>
+          <text x="700" y="37" text-anchor="middle" fill="#FFFFFF" font-size="12.5" font-weight="700">Consent + Audit Store</text>
+          <line x1="700" y1="50" x2="700" y2="294" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 5"/>
+
+          <rect x="885" y="14" width="160" height="36" rx="8" fill="#131B2A" stroke="#2DD4BF" stroke-width="1.5"/>
+          <text x="965" y="37" text-anchor="middle" fill="#FFFFFF" font-size="12.5" font-weight="700">Synthetic Data</text>
+          <line x1="965" y1="50" x2="965" y2="294" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 5"/>
+
+          <!-- Step 1 -->
+          <line x1="140" y1="84" x2="410" y2="84" stroke="#F43F5E" stroke-width="2" marker-end="url(#sqCoral)"/>
+          <text x="275" y="76" text-anchor="middle" fill="#FDA4AF" font-size="11" font-family="ui-monospace, monospace">1. POST /consents/{id}/revoke</text>
+
+          <!-- Step 2 -->
+          <line x1="415" y1="116" x2="695" y2="116" stroke="#F59E0B" stroke-width="2" marker-end="url(#sqAmber)"/>
+          <text x="555" y="108" text-anchor="middle" fill="#FCD34D" font-size="11" font-family="ui-monospace, monospace">2. status="REVOKED" + emit CONSENT_REVOKED</text>
+
+          <!-- Step 3 -->
+          <line x1="415" y1="150" x2="145" y2="150" stroke="#2DD4BF" stroke-width="2" marker-end="url(#sqTeal)"/>
+          <text x="275" y="142" text-anchor="middle" fill="#5EEAD4" font-size="11" font-family="ui-monospace, monospace">3. 200 OK (anonymized auditEventId)</text>
+
+          <!-- Step 4 client purge box -->
+          <rect x="46" y="164" width="188" height="34" rx="6" fill="rgba(45,212,191,0.12)" stroke="#2DD4BF"/>
+          <text x="140" y="185" text-anchor="middle" fill="#FFFFFF" font-size="10.8" font-weight="600">4. Abort fetches &amp; purge UI state</text>
+
+          <!-- Step 5 blocked read -->
+          <line x1="140" y1="224" x2="410" y2="224" stroke="#F43F5E" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#sqCoral)"/>
+          <text x="275" y="216" text-anchor="middle" fill="#FDA4AF" font-size="11" font-family="ui-monospace, monospace">5. Subsequent GET /accounts (stale token)</text>
+
+          <!-- Step 6 audit blocked -->
+          <line x1="415" y1="248" x2="695" y2="248" stroke="#F59E0B" stroke-width="2" marker-end="url(#sqAmber)"/>
+          <text x="555" y="240" text-anchor="middle" fill="#FCD34D" font-size="11" font-family="ui-monospace, monospace">6. Emit READ_BLOCKED_REVOKED (0 reads → data)</text>
+
+          <!-- Blocked marker on Synthetic Data -->
+          <text x="965" y="253" text-anchor="middle" fill="#F43F5E" font-size="11.5" font-weight="700">✕ NEVER HIT</text>
+
+          <!-- Step 7 403 -->
+          <line x1="415" y1="280" x2="145" y2="280" stroke="#F43F5E" stroke-width="2" marker-end="url(#sqCoral)"/>
+          <text x="275" y="272" text-anchor="middle" fill="#FDA4AF" font-size="11" font-family="ui-monospace, monospace">7. 403 CONSENT_REVOKED (zero balances)</text>
+        </svg>
+      </div>
+
+      <div class="grid-3">
+        <div class="card compact accent-coral">
+          <h4>No Bypass Path</h4>
+          <span class="small">Zero routes read <span class="mono">server/data/</span> directly — every account/txn handler mounts <span class="mono">consentGuard</span>.</span>
+        </div>
+        <div class="card compact accent-amber">
+          <h4>Anonymized Audit Persists</h4>
+          <span class="small">Only <span class="mono">eventId</span>, <span class="mono">consentId</span>, <span class="mono">type</span>, <span class="mono">timestamp</span>, and summary stay visible post-revoke (<span class="mono">OQ-04</span>).</span>
+        </div>
+        <div class="card compact accent-teal">
+          <h4>Safe Demo Repeatability</h4>
+          <span class="small">Explicit <em>"Start New Consent / Reset Demo State"</em> lets presenters re-run cleanly without stale state.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 8: ERROR & EMPTY STATES -->
+  <section class="slide" data-section="Resilience" data-title="Error & Empty-State Matrix" data-notes="All 4 SPEC.md error/empty states plus optional account exclusion (TFSA/HISA data minimization). Emphasize deterministic HTTP codes, zero leaked balances on 401/403, and calm non-technical recovery actions in the UI.">
+    <div class="slide-inner">
+      <div class="slide-meta">
+        <span class="eyebrow amber"><span class="dot"></span>07 · Error &amp; Empty States</span>
+        <div class="meta-right">
+          <span class="badge badge-fact">SPEC.md §4 Coverage</span>
+          <span class="badge badge-ok">Deterministic Handling</span>
+        </div>
+      </div>
+      <h2 class="title">Deterministic Error, Denial &amp; Empty-State Contract</h2>
+
+      <div class="grid-5">
+        <div class="card compact accent-coral">
+          <span class="badge badge-open" style="align-self:flex-start;">401</span>
+          <h3 class="mono" style="font-size:12px;">CONSENT_REQUIRED</h3>
+          <span class="small">Missing or unknown <span class="mono">X-Consent-Id</span> header.</span>
+          <span class="small" style="color:#E2E8F0;"><strong>Server:</strong> 0 financial fields.<br><strong>UI:</strong> Open Consent Grant.</span>
+        </div>
+        <div class="card compact accent-coral">
+          <span class="badge badge-open" style="align-self:flex-start;">403</span>
+          <h3 class="mono" style="font-size:12px;">CONSENT_EXPIRED</h3>
+          <span class="small"><span class="mono">now &gt; expiresAt</span> past 30/90-day window.</span>
+          <span class="small" style="color:#E2E8F0;"><strong>Server:</strong> Emit expiry + 0 data.<br><strong>UI:</strong> Renew Consent CTA.</span>
+        </div>
+        <div class="card compact accent-coral">
+          <span class="badge badge-open" style="align-self:flex-start;">403</span>
+          <h3 class="mono" style="font-size:12px;">CONSENT_REVOKED</h3>
+          <span class="small">Any read after <span class="mono">POST /revoke</span>.</span>
+          <span class="small" style="color:#E2E8F0;"><strong>Server:</strong> Blocked + audit event.<br><strong>UI:</strong> Cleared figures + log link.</span>
+        </div>
+        <div class="card compact accent-sky">
+          <span class="badge badge-sky" style="align-self:flex-start;">403 / Omit</span>
+          <h3 class="mono" style="font-size:12px;">ACCOUNT_NOT_SCOPED</h3>
+          <span class="small">User excluded <span class="mono">TFSA/HISA</span> via data minimization.</span>
+          <span class="small" style="color:#E2E8F0;"><strong>Server:</strong> Omitted from list.<br><strong>UI:</strong> Manual lump sum works.</span>
+        </div>
+        <div class="card compact accent-amber">
+          <span class="badge badge-assume" style="align-self:flex-start;">200</span>
+          <h3 class="mono" style="font-size:12px;">MISSING / EMPTY []</h3>
+          <span class="small">Missing escrow metadata or empty txn history.</span>
+          <span class="small" style="color:#E2E8F0;"><strong>Escrow:</strong> Warn, never <span class="mono">$0</span>.<br><strong>Txns []:</strong> Ratio shows <span class="mono">N/A</span>.</span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card compact">
+          <h4>Sample Structured Denial Payload (<span class="mono">403 Forbidden</span>)</h4>
+          <pre class="code">{
+  <span class="k">"error"</span>: {
+    <span class="k">"code"</span>: <span class="s">"CONSENT_REVOKED"</span>,
+    <span class="k">"message"</span>: <span class="s">"Access revoked. Account data cannot be read."</span>,
+    <span class="k">"consentId"</span>: <span class="s">"cns_syn_9f2a"</span>,
+    <span class="k">"auditEventId"</span>: <span class="s">"evt_syn_402"</span>,
+    <span class="k">"timestamp"</span>: <span class="s">"2026-12-28T02:01:14Z"</span>
+  }
+}</pre>
+        </div>
+        <div class="card compact">
+          <h4>Why Test All 5 Scenarios Live?</h4>
+          <ul class="clean amber">
+            <li>Proves graceful degradation under realistic CDBF Phase 1 lender gaps.</li>
+            <li>Demonstrates privacy invariants aren't just slides — they fire real HTTP status codes.</li>
+            <li>Ensures presenters can trigger each state deterministically without mutating source code.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 9: CANADIAN MORTGAGE MATH -->
+  <section class="slide" data-section="Domain Math" data-title="Canadian Mortgage Math Boundaries" data-notes="All mortgage math lives in pure, unit-tested TypeScript functions inside src/lib/mortgage/. Highlight the statutory Canadian fixed-rate semi-annual compounding formula (Interest Act s. 6), variable-rate caveat, provisional OQ-05 coverage ratio, and neutral lender scorecard with NO B-lender stereotyping.">
+    <div class="slide-inner">
+      <div class="slide-meta">
+        <span class="eyebrow emerald"><span class="dot"></span>08 · Pure Domain Engine</span>
+        <div class="meta-right">
+          <span class="badge badge-fact">Interest Act s. 6</span>
+          <span class="badge badge-assume">No B-Lender Stereotyping</span>
+        </div>
+      </div>
+      <h2 class="title">Pure Canadian Mortgage Math (<span class="mono">src/lib/mortgage/</span>)</h2>
+
+      <div class="grid-3">
+        <div class="card accent-teal">
+          <h3 class="mono">compounding.ts</h3>
+          <span class="small"><strong>Fixed-rate [Grounded Fact]:</strong> semi-annual compounding, not monthly.<br><span class="mono">i_m = (1 + r/2)^(1/6) - 1</span></span>
+          <span class="small"><strong>Variable [Illustrative]:</strong> monthly compounding (<span class="mono">r/12</span>) with VRM vs. ARM caveat.</span>
+        </div>
+        <div class="card accent-sky">
+          <h3 class="mono">prepayment.ts</h3>
+          <span class="small">Lump-sum impact on principal, monthly P&amp;I &amp; term interest.</span>
+          <span class="small">Flags typical 10–20% closed CA cap (<strong>15% placeholder</strong> when <span class="mono">null</span>) + TFSA/HISA runway months if scoped.</span>
+        </div>
+        <div class="card accent-amber">
+          <h3 class="mono">coverage.ts</h3>
+          <span class="small"><strong>Provisional (<span class="mono">OQ-05</span>):</strong> <span class="mono">(Net Income − Non-Housing Bills) ÷ (Sim P&amp;I + Escrow*)</span></span>
+          <span class="small">Bands: <span class="mono">≥1.35×</span> Comfortable · <span class="mono">1.10–1.34×</span> Tight · <span class="mono">&lt;1.10×</span> Strained.</span>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="grid-2">
+          <div class="card accent-emerald">
+            <h3 class="mono">scorecard.ts</h3>
+            <span class="small">Objective side-by-side factors only: rate, compounding, monthly P&amp;I, total interest, prepayment cap, portability, rate hold, switch fees &amp; <strong>break-even months</strong>. Zero B-lender stereotyping or "Winner" bias.</span>
+          </div>
+          <div class="card accent-teal">
+            <h3 class="mono">checklist.ts</h3>
+            <span class="small">Pure rule engine driven by <span class="mono">daysToMaturity</span> (<span class="mono">&gt;120 / 120–61 / 60–31 / ≤30</span>), <span class="mono">chargeType</span>, <span class="mono">escrowStatus</span>, <span class="mono">penaltyMethod</span>, lump sum &amp; scope.</span>
+          </div>
+        </div>
+        <div class="card compact" style="justify-content:center;">
+          <h4>Why Semi-Annual Matters (Illustrative Example)</h4>
+          <p class="mono" style="color:#2DD4BF; font-size:12.5px;">Nominal 5.00% Fixed (CA) → EAR 5.0625%</p>
+          <span class="small">Monthly factor = <span class="mono">0.0041239</span> vs. US-style <span class="mono">0.0041667</span> (<span class="mono">r/12</span>). Every returned result bundles its assumption tag so UI never hides rounding or basis caveats.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 10: 4-ROLE AGENT ROSTER & WAVE SWIMLANE SVG -->
+  <section class="slide" data-section="Execution" data-title="4-Role Roster & Wave Plan" data-notes="Present our lean 4-role build-agent roster designed for zero file overlap. Highlight where parallel /swarm execution pays off (Wave 1: specs-data + pure math; Wave 2: Hono API + 3-pillar UI) versus sequential sync checkpoints (Bootstrap, Sync 1 type freeze, Sync 2 smoke test, Wave 3 QA). Do not create .agents/agents/*.md until Gate 1/2 approval.">
+    <div class="slide-inner">
+      <div class="slide-meta">
+        <span class="eyebrow sky"><span class="dot"></span>09 · Build-Agent Orchestration</span>
+        <div class="meta-right">
+          <span class="badge badge-ok">Zero File Overlap</span>
+          <span class="badge badge-assume">Author .agents/ After Gate 1/2</span>
+        </div>
+      </div>
+      <h2 class="title">Lean 4-Role Roster &amp; Wave Execution Plan</h2>
+
+      <div class="grid-4">
+        <div class="card compact accent-amber">
+          <h3 class="mono" style="font-size:12.5px;">specs-data-agent</h3>
+          <span class="small mono" style="color:#FCD34D;">docs/specs/fixtures/**<br>server/data/**</span>
+          <span class="small">3 CA personas, neutral quotes &amp; 4 error-state seeds.</span>
+        </div>
+        <div class="card compact accent-teal">
+          <h3 class="mono" style="font-size:12.5px;">backend-math-agent</h3>
+          <span class="small mono" style="color:#5EEAD4;">server/** (no data/)<br>src/lib/mortgage/**</span>
+          <span class="small">Pure CA math, Hono API, <span class="mono">consentGuard</span> &amp; audit store.</span>
+        </div>
+        <div class="card compact accent-sky">
+          <h3 class="mono" style="font-size:12.5px;">frontend-ui-agent</h3>
+          <span class="small mono" style="color:#7DD3FC;">src/app/** · components/**<br>src/styles/**</span>
+          <span class="small">3-pillar SPA, Consent Ledger, disclaimers &amp; mobile UI.</span>
+        </div>
+        <div class="card compact accent-emerald">
+          <h3 class="mono" style="font-size:12.5px;">qa-audit-agent</h3>
+          <span class="small mono" style="color:#6EE7B7;">tests/**</span>
+          <span class="small">Vitest math/API guards + Playwright desktop &amp; mobile.</span>
+        </div>
+      </div>
+
+      <div class="diagram-box">
+        <svg viewBox="0 0 1100 210" role="img" aria-label="Wave Execution Swimlane Diagram">
+          <!-- Header bands -->
+          <rect x="20" y="10" width="120" height="24" rx="5" fill="rgba(148,163,184,0.14)"/>
+          <text x="80" y="26" text-anchor="middle" fill="#CBD5E1" font-size="10.5" font-weight="700">BOOTSTRAP</text>
+
+          <rect x="160" y="10" width="230" height="24" rx="5" fill="rgba(45,212,191,0.14)"/>
+          <text x="275" y="26" text-anchor="middle" fill="#2DD4BF" font-size="10.5" font-weight="700">WAVE 1 · PARALLEL / SWARM</text>
+
+          <rect x="410" y="10" width="90" height="24" rx="5" fill="rgba(245,158,11,0.18)"/>
+          <text x="455" y="26" text-anchor="middle" fill="#FCD34D" font-size="10.5" font-weight="700">SYNC 1</text>
+
+          <rect x="520" y="10" width="250" height="24" rx="5" fill="rgba(56,189,248,0.15)"/>
+          <text x="645" y="26" text-anchor="middle" fill="#38BDF8" font-size="10.5" font-weight="700">WAVE 2 · PARALLEL / SWARM</text>
+
+          <rect x="790" y="10" width="90" height="24" rx="5" fill="rgba(245,158,11,0.18)"/>
+          <text x="835" y="26" text-anchor="middle" fill="#FCD34D" font-size="10.5" font-weight="700">SYNC 2</text>
+
+          <rect x="900" y="10" width="180" height="24" rx="5" fill="rgba(52,211,153,0.16)"/>
+          <text x="990" y="26" text-anchor="middle" fill="#34D399" font-size="10.5" font-weight="700">WAVE 3 · SEQUENTIAL</text>
+
+          <!-- Blocks -->
+          <rect x="20" y="76" width="120" height="72" rx="9" fill="#131B2A" stroke="#64748B" stroke-width="1.5"/>
+          <text x="80" y="106" text-anchor="middle" fill="#FFFFFF" font-size="11.5" font-weight="700">Orchestrator</text>
+          <text x="80" y="124" text-anchor="middle" fill="#94A3B8" font-size="9.8">pkg / ts / vite</text>
+          <text x="80" y="138" text-anchor="middle" fill="#94A3B8" font-size="9.8">vitest / pw</text>
+
+          <!-- Wave 1 parallel -->
+          <rect x="160" y="50" width="230" height="58" rx="9" fill="rgba(245,158,11,0.1)" stroke="#F59E0B" stroke-width="1.5"/>
+          <text x="275" y="75" text-anchor="middle" fill="#FCD34D" font-size="11.8" font-weight="700">specs-data-agent</text>
+          <text x="275" y="93" text-anchor="middle" fill="#CBD5E1" font-size="10">fixtures + server/data/</text>
+
+          <rect x="160" y="120" width="230" height="58" rx="9" fill="rgba(45,212,191,0.1)" stroke="#2DD4BF" stroke-width="1.5"/>
+          <text x="275" y="145" text-anchor="middle" fill="#5EEAD4" font-size="11.8" font-weight="700">backend-math-agent</text>
+          <text x="275" y="163" text-anchor="middle" fill="#CBD5E1" font-size="10">pure math + types.ts</text>
+
+          <!-- Sync 1 -->
+          <rect x="410" y="64" width="90" height="100" rx="9" fill="#131B2A" stroke="#F59E0B" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <text x="455" y="109" text-anchor="middle" fill="#FCD34D" font-size="11" font-weight="700">Types &amp;</text>
+          <text x="455" y="125" text-anchor="middle" fill="#FCD34D" font-size="11" font-weight="700">Contract</text>
+          <text x="455" y="141" text-anchor="middle" fill="#94A3B8" font-size="9.5">Freeze</text>
+
+          <!-- Wave 2 parallel -->
+          <rect x="520" y="50" width="250" height="58" rx="9" fill="rgba(45,212,191,0.1)" stroke="#2DD4BF" stroke-width="1.5"/>
+          <text x="645" y="75" text-anchor="middle" fill="#5EEAD4" font-size="11.8" font-weight="700">backend-math-agent</text>
+          <text x="645" y="93" text-anchor="middle" fill="#CBD5E1" font-size="10">Hono routes + consentGuard</text>
+
+          <rect x="520" y="120" width="250" height="58" rx="9" fill="rgba(56,189,248,0.1)" stroke="#38BDF8" stroke-width="1.5"/>
+          <text x="645" y="145" text-anchor="middle" fill="#7DD3FC" font-size="11.8" font-weight="700">frontend-ui-agent</text>
+          <text x="645" y="163" text-anchor="middle" fill="#CBD5E1" font-size="10">3-pillar UI vs frozen types</text>
+
+          <!-- Sync 2 -->
+          <rect x="790" y="64" width="90" height="100" rx="9" fill="#131B2A" stroke="#F59E0B" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <text x="835" y="109" text-anchor="middle" fill="#FCD34D" font-size="11" font-weight="700">Smoke</text>
+          <text x="835" y="125" text-anchor="middle" fill="#FCD34D" font-size="11" font-weight="700">Wire +</text>
+          <text x="835" y="141" text-anchor="middle" fill="#94A3B8" font-size="9.5">Revoke</text>
+
+          <!-- Wave 3 -->
+          <rect x="900" y="64" width="180" height="100" rx="9" fill="rgba(52,211,153,0.12)" stroke="#34D399" stroke-width="1.8"/>
+          <text x="990" y="101" text-anchor="middle" fill="#6EE7B7" font-size="12" font-weight="700">qa-audit-agent</text>
+          <text x="990" y="120" text-anchor="middle" fill="#CBD5E1" font-size="10">Vitest unit + API</text>
+          <text x="990" y="136" text-anchor="middle" fill="#CBD5E1" font-size="10">Playwright DT + Mobile</text>
+          <text x="990" y="152" text-anchor="middle" fill="#34D399" font-size="9.5">0 console/runtime errors</text>
+
+          <!-- Footer note -->
+          <text x="550" y="198" text-anchor="middle" fill="#94A3B8" font-size="10.5">Use /swarm or parallel subagents inside Wave 1 &amp; Wave 2 · Run Sync checkpoints &amp; Wave 3 QA sequentially to prevent contract drift</text>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 11: REPO LAYOUT & QA GATES -->
+  <section class="slide" data-section="Quality" data-title="Repo Layout & QA Acceptance Bar" data-notes="Show how clean and navigable the target repository layout is, mapping straight onto the 4 roles. Pair with the SPEC.md Section 5 automated QA bar that qa-audit-agent will prove independently via Vitest and Playwright.">
+    <div class="slide-inner">
+      <div class="slide-meta">
+        <span class="eyebrow emerald"><span class="dot"></span>10 · Structure &amp; Verification</span>
+        <div class="meta-right">
+          <span class="badge badge-ok">SPEC.md §5 Traceable</span>
+          <span class="badge badge-fact">Desktop + Mobile</span>
+        </div>
+      </div>
+      <h2 class="title">Target Repo Layout &amp; Automated QA Bar</h2>
+
+      <div class="grid-asym">
+        <pre class="code"><span class="c">renewal-radar/</span>
+├── docs/
+│   ├── product/            <span class="c"># PM (read-only for build)</span>
+│   ├── specs/
+│   │   ├── fixtures/       <span class="a">[specs-data-agent]</span>
+│   │   └── local-fdx/      <span class="c"># gitignored placeholder</span>
+│   ├── architecture/       <span class="c"># Tech Lead ADRs &amp; roster</span>
+│   └── *-deck.html         <span class="c"># Living offline keynotes</span>
+├── server/
+│   ├── data/               <span class="a">[specs-data-agent]</span>
+│   ├── middleware/         <span class="k">[backend-math-agent] consentGuard</span>
+│   ├── routes/             <span class="k">[backend-math-agent] /api/v1/*</span>
+│   ├── store/              <span class="k">[backend-math-agent] in-mem + audit</span>
+│   └── index.ts            <span class="k">[backend-math-agent] Hono server</span>
+├── src/
+│   ├── lib/mortgage/       <span class="k">[backend-math-agent] pure CA math</span>
+│   ├── app/ components/    <span class="s">[frontend-ui-agent] 3-pillar SPA</span>
+│   └── styles/             <span class="s">[frontend-ui-agent] tokens + CSS</span>
+└── tests/
+    ├── unit/ api/ e2e/     <span class="c"># [qa-audit-agent] Vitest + PW</span></pre>
+
+        <div style="display:flex; flex-direction:column; gap:13px;">
+          <div class="card compact accent-teal">
+            <h3>Vitest — Math &amp; API Contract</h3>
+            <ul class="clean">
+              <li>Fixed semi-annual compounding precision vs. formula.</li>
+              <li>Missing escrow ≠ <span class="mono">$0</span>; <span class="mono">UNKNOWN</span> charge &amp; <span class="mono">MISSING</span> penalty flags.</li>
+              <li><span class="mono">401/403</span> denials post-revoke, expiry &amp; excluded <span class="mono">TFSA/HISA</span>.</li>
+              <li>Zero payment / write routes registered on Hono app.</li>
+            </ul>
+          </div>
+          <div class="card compact accent-emerald">
+            <h3>Playwright — Demo-Ready Walkthrough</h3>
+            <ul class="clean emerald">
+              <li>Desktop (<span class="mono">1280×800</span>) &amp; mobile (<span class="mono">390×844</span>) pass cleanly.</li>
+              <li><strong>0 console errors</strong> &amp; <strong>0 uncaught runtime errors</strong>.</li>
+              <li>Revoking clears live figures &amp; shows audit entry immediately.</li>
+              <li>Changing rate/term updates payment, ratio &amp; checklist live.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 12: GATE 1 / 2 SIGN-OFF -->
+  <section class="slide" data-section="Decisions" data-title="Gate 1 / 2 Sign-Off & Next Steps" data-notes="Close crisply with the 4 exact decisions needed from the user at Gate 1/2 before scaffolding code and authoring .agents/agents/*.md. Reference the companion stakeholder-deck.html and the 4 Markdown deliverables created under docs/specs/ and docs/architecture/.">
+    <div class="slide-inner">
+      <div class="slide-meta">
+        <span class="eyebrow"><span class="dot"></span>11 · Human Approval Gate 1 / 2</span>
+        <div class="meta-right">
+          <span class="badge badge-open">Awaiting Sign-Off</span>
+          <span class="badge badge-sky">Ready for Wave 1</span>
+        </div>
+      </div>
+      <h2 class="title">Decisions Needed to Unlock Build Waves</h2>
+
+      <div class="grid-2">
+        <div class="card accent-sky">
+          <h3>1. Confirm Stack Choice (ADR-001)</h3>
+          <span class="small">Approve <strong>Vite + React + TS + Hono</strong> (in-memory store, Vitest, Playwright). Express 5 remains an easy drop-in fallback if preferred.</span>
+        </div>
+        <div class="card accent-amber">
+          <h3>2. Lock <span class="mono">OQ-03</span> &amp; Resolve Doc Drift</h3>
+          <span class="small">Confirm in-place <span class="mono">PATCH /consents/{id}</span> for toggling optional <span class="mono">TFSA/HISA</span> (<span class="mono">OQ-03</span>) and have PM align <span class="mono">solution-approach.md</span> lines 17 &amp; 25.</span>
+        </div>
+        <div class="card accent-teal">
+          <h3>3. Lock <span class="mono">OQ-05</span> &amp; 3-Pillar Spine</h3>
+          <span class="small">Approve coverage-ratio formula &amp; illustrative bands plus the leaner 3-pillar layout before freezing <span class="mono">frontend-ui-agent</span> scope.</span>
+        </div>
+        <div class="card accent-emerald">
+          <h3>4. Authorize Roster &amp; Bootstrap</h3>
+          <span class="small">Approve authoring <span class="mono">.agents/agents/*.md</span> from <span class="mono">agent-roster.md</span> and launching Bootstrap → Wave 1 parallel build.</span>
+        </div>
+      </div>
+
+      <div class="card compact" style="flex-direction:row; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+        <div>
+          <h4>Companion Artifacts</h4>
+          <span class="small mono">docs/specs/README.md · fdx-api-evaluation.md · docs/architecture/adr-001-draft.md · agent-roster.md</span>
+        </div>
+        <a class="btn" href="stakeholder-deck.html" style="text-decoration:none; border-color:var(--teal); color:var(--teal);">Open Functional Deck ↗</a>
+      </div>
+
+      <div class="disclaimer">
+        <strong>Prototype Integrity Check:</strong> Synthetic data only · Read-only Phase 1 · Zero restricted FDX redistribution · Illustrative simulations, not financial advice.
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- Speaker Notes Drawer -->
+<aside class="notes-drawer" id="notesDrawer" aria-live="polite">
+  <div class="notes-head">
+    <span class="notes-title" id="notesTitle">Speaker Notes</span>
+    <button class="btn" id="closeNotesBtn" style="padding:3px 9px; font-size:11px;">Close <span class="kbd">Esc</span></button>
+  </div>
+  <p class="notes-body" id="notesBody"></p>
+</aside>
+
+<!-- Overview Grid Modal -->
+<div class="overview-modal" id="overviewModal" role="dialog" aria-label="Slide overview">
+  <div class="overview-head">
+    <div>
+      <h2 class="title" style="font-size:22px;">Technical Deck Overview (12 Slides)</h2>
+      <span class="small">Click any slide to jump · Press <span class="kbd">G</span> or <span class="kbd">Esc</span> to close</span>
+    </div>
+    <button class="btn" id="closeOverviewBtn">Close <span class="kbd">Esc</span></button>
+  </div>
+  <div class="overview-grid" id="overviewGrid"></div>
+</div>
+
+<!-- Persistent Footer Chrome -->
+<footer class="chrome">
+  <div class="chrome-group">
+    <button class="btn" id="prevBtn" aria-label="Previous slide">← Prev</button>
+    <span class="counter" id="counter">1 / 12</span>
+    <button class="btn" id="nextBtn" aria-label="Next slide">Next →</button>
+  </div>
+
+  <div class="chrome-group chrome-hide-sm">
+    <span class="deck-footer-brand">Renewal &amp; Rate-Shock Radar · Technical Architecture v1.0 · Synthetic / Read-Only</span>
+  </div>
+
+  <div class="chrome-group">
+    <button class="btn" id="gridBtn" title="Toggle slide overview (G)">Grid <span class="kbd">G</span></button>
+    <button class="btn" id="notesBtn" title="Toggle speaker notes (N)">Notes <span class="kbd">N</span></button>
+    <a class="btn chrome-hide-sm" href="stakeholder-deck.html" style="text-decoration:none;" title="Open companion Functional Stakeholder Deck">Functional Deck ↗</a>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var total = slides.length;
+  var current = 0;
+
+  var progressFill = document.getElementById('progressFill');
+  var counter = document.getElementById('counter');
+  var prevBtn = document.getElementById('prevBtn');
+  var nextBtn = document.getElementById('nextBtn');
+  var gridBtn = document.getElementById('gridBtn');
+  var notesBtn = document.getElementById('notesBtn');
+  var notesDrawer = document.getElementById('notesDrawer');
+  var notesTitle = document.getElementById('notesTitle');
+  var notesBody = document.getElementById('notesBody');
+  var closeNotesBtn = document.getElementById('closeNotesBtn');
+  var overviewModal = document.getElementById('overviewModal');
+  var overviewGrid = document.getElementById('overviewGrid');
+  var closeOverviewBtn = document.getElementById('closeOverviewBtn');
+
+  function buildOverview() {
+    overviewGrid.innerHTML = '';
+    slides.forEach(function (slide, idx) {
+      var btn = document.createElement('button');
+      btn.className = 'ov-card' + (idx === current ? ' current' : '');
+      btn.type = 'button';
+      var num = document.createElement('div');
+      num.className = 'ov-num';
+      num.textContent = 'SLIDE ' + String(idx + 1).padStart(2, '0');
+      var sec = document.createElement('div');
+      sec.className = 'ov-sec';
+      sec.textContent = slide.getAttribute('data-section') || '';
+      var ttl = document.createElement('div');
+      ttl.className = 'ov-title';
+      ttl.textContent = slide.getAttribute('data-title') || ('Slide ' + (idx + 1));
+      btn.appendChild(num);
+      btn.appendChild(sec);
+      btn.appendChild(ttl);
+      btn.addEventListener('click', function () {
+        goTo(idx);
+        toggleOverview(false);
+      });
+      overviewGrid.appendChild(btn);
+    });
+  }
+
+  function updateNotes() {
+    var s = slides[current];
+    notesTitle.textContent = 'Speaker Notes — Slide ' + (current + 1) + ': ' + (s.getAttribute('data-title') || '');
+    notesBody.textContent = s.getAttribute('data-notes') || 'No speaker notes for this slide.';
+  }
+
+  function goTo(index, skipHash) {
+    var clamped = Math.max(0, Math.min(total - 1, index));
+    slides[current].classList.remove('active');
+    current = clamped;
+    slides[current].classList.add('active');
+    slides[current].scrollTop = 0;
+
+    counter.textContent = (current + 1) + ' / ' + total;
+    progressFill.style.width = (((current + 1) / total) * 100).toFixed(2) + '%';
+    prevBtn.disabled = current === 0;
+    nextBtn.disabled = current === total - 1;
+
+    updateNotes();
+
+    var cards = overviewGrid.querySelectorAll('.ov-card');
+    cards.forEach(function (c, i) { c.classList.toggle('current', i === current); });
+
+    if (!skipHash) {
+      var hash = '#slide-' + (current + 1);
+      if (window.location.hash !== hash) {
+        try { window.history.replaceState(null, '', hash); } catch (e) { window.location.hash = hash; }
+      }
+    }
+  }
+
+  function toggleNotes(force) {
+    var open = typeof force === 'boolean' ? force : !notesDrawer.classList.contains('open');
+    notesDrawer.classList.toggle('open', open);
+    notesBtn.classList.toggle('active', open);
+  }
+
+  function toggleOverview(force) {
+    var open = typeof force === 'boolean' ? force : !overviewModal.classList.contains('open');
+    overviewModal.classList.toggle('open', open);
+    gridBtn.classList.toggle('active', open);
+    if (open) { buildOverview(); }
+  }
+
+  function parseHash() {
+    var m = (window.location.hash || '').match(/^#slide-(\d+)$/);
+    if (m) {
+      var n = parseInt(m[1], 10);
+      if (!isNaN(n) && n >= 1 && n <= total) return n - 1;
+    }
+    return 0;
+  }
+
+  prevBtn.addEventListener('click', function () { goTo(current - 1); });
+  nextBtn.addEventListener('click', function () { goTo(current + 1); });
+  notesBtn.addEventListener('click', function () { toggleNotes(); });
+  closeNotesBtn.addEventListener('click', function () { toggleNotes(false); });
+  gridBtn.addEventListener('click', function () { toggleOverview(); });
+  closeOverviewBtn.addEventListener('click', function () { toggleOverview(false); });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var key = e.key;
+    if (key === 'Escape') {
+      if (overviewModal.classList.contains('open')) { toggleOverview(false); e.preventDefault(); }
+      else if (notesDrawer.classList.contains('open')) { toggleNotes(false); e.preventDefault(); }
+      return;
+    }
+    if (key === 'g' || key === 'G') { toggleOverview(); e.preventDefault(); return; }
+    if (key === 'n' || key === 'N') { toggleNotes(); e.preventDefault(); return; }
+    if (overviewModal.classList.contains('open')) return;
+
+    if (key === 'ArrowRight' || key === 'PageDown' || key === ' ') { goTo(current + 1); e.preventDefault(); }
+    else if (key === 'ArrowLeft' || key === 'PageUp') { goTo(current - 1); e.preventDefault(); }
+    else if (key === 'Home') { goTo(0); e.preventDefault(); }
+    else if (key === 'End') { goTo(total - 1); e.preventDefault(); }
+  });
+
+  window.addEventListener('hashchange', function () {
+    goTo(parseHash(), true);
+  });
+
+  var touchX = null;
+  var touchY = null;
+  var deckEl = document.getElementById('deck');
+  deckEl.addEventListener('touchstart', function (e) {
+    if (e.touches.length !== 1) return;
+    touchX = e.touches[0].clientX;
+    touchY = e.touches[0].clientY;
+  }, { passive: true });
+  deckEl.addEventListener('touchend', function (e) {
+    if (touchX === null || touchY === null || e.changedTouches.length !== 1) return;
+    var dx = e.changedTouches[0].clientX - touchX;
+    var dy = e.changedTouches[0].clientY - touchY;
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (dx < 0) goTo(current + 1);
+      else goTo(current - 1);
+    }
+    touchX = null;
+    touchY = null;
+  }, { passive: true });
+
+  // Also allow clicking the main stage lightly outside interactive elements to ignore accidental jumps; nav via chrome/keys/touch.
+  buildOverview();
+  goTo(parseHash(), true);
+})();
+</script>
+</body>
+</html>
